@@ -3,7 +3,7 @@ const originOB='https://world.openbeautyfacts.org';
 const originOP='https://world.openproductsfacts.org';
 const fields='code,product_name,brands,quantity,image_front_url,image_url';
 const apiMemo=new Map();
-const sourceLabels={ob:'Open Beauty Facts',op:'Open Products Facts',guru:'ProductGuru',dk:'Datakick',sc:'Scento',custom:'Własny link'};
+const sourceLabels={fr:'Fragrantica.pl',val:'Valentino Beauty',ob:'Open Beauty Facts',op:'Open Products Facts',guru:'ProductGuru',dk:'Datakick',sc:'Scento',custom:'Własny link'};
 function https(url){
  if(typeof url!=='string'||url.length>2048)return '';
  try{const u=new URL(url);return u.protocol==='https:'&&!u.username&&!u.password&&u.hostname.includes('.')?u.href:''}catch{return ''}
@@ -50,7 +50,7 @@ function storedProduct(code){
  return normalizedProduct('ob',code,a[0],a[1],a[2],a[3]?'https://images.openbeautyfacts.org/images/products/'+a[3]:'');
 }
 function sourceLink(source,code,link){
- const target={ob:originOB+'/product/'+code,op:originOP+'/product/'+code,guru:'https://myproduct.guru/p/'+code,dk:'https://www.gtinsearch.org/items/'+code,sc:https(link),custom:https(link)}[source];
+ const target={fr:https(link),val:vPage,ob:originOB+'/product/'+code,op:originOP+'/product/'+code,guru:'https://myproduct.guru/p/'+code,dk:'https://www.gtinsearch.org/items/'+code,sc:https(link),custom:https(link)}[source];
  return https(target)?'<a href="'+esc(https(target))+'" target="_blank" rel="noopener noreferrer">'+esc(sourceLabels[source])+'</a>':'';
 }
 function codeVariants(code){
@@ -125,11 +125,11 @@ async function scent(p,signal){
 function facts(info){
  if(!info||!Array.isArray(info.pyramid))return '';
  const list=[['Rok premiery',info.year],['Kompozycja',info.author],['Pora roku',info.seasons],
- ...['Głowa','Serce','Baza'].map((l,i)=>[l,Array.isArray(info.pyramid[i])?info.pyramid[i].join(', '):''])];
- return '<div class="facts">'+list.filter(x=>x[1]).map(([a,b])=>'<div><b>'+a+'</b><span>'+esc(b)+'</span></div>').join('')+sourceLink('sc','',info.link)+'</div>';
+ ...['Głowa','Serce','Baza'].map((l,i)=>[l,Array.isArray(info.pyramid[i])?info.pyramid[i].join(', '):'']),...(info.frId?frFields(info):[])];
+ return '<div class="facts">'+list.filter(x=>x[1]).map(([a,b])=>'<div><b>'+a+'</b><span>'+esc(b)+'</span></div>').join('')+(info.frId?frSource(info):sourceLink('sc','',info.link))+'</div>';
 }
 function linksFor(p){
- const img=imageFor(p),list=[...(Array.isArray(p.sources)?p.sources:[]).filter(s=>['ob','op','dk','guru'].includes(s)).map(s=>sourceLink(s,p.code)),img&&sourceLink(img.source,img.code,img.url)].filter(Boolean);
+ const img=imageFor(p),list=[...(Array.isArray(p.sources)?p.sources:[]).filter(s=>['ob','op','dk','guru'].includes(s)).map(s=>sourceLink(s,p.code)),img&&sourceLink(img.source,img.code,img.link||img.url)].filter(Boolean);
  return list.length?'<small class="credits">Dane i zdjęcia · '+[...new Set(list)].join(' · ')+'</small>':'';
 }
 function webResult(row,code){
@@ -145,6 +145,7 @@ async function fromCode(code){
  const variants=codeVariants(code);
  const saved=state.items.find(p=>p.code&&variants.includes(p.code))||variants.map(x=>state.learned[x]).find(Boolean);
  if(saved)return edit({...saved,code},'Znam ten kod. Sprawdź zapisane dane i dostępne zdjęcia.');
+ if(variants.includes('3614273790826'))return edit({...valentino(),code,wish:view===2},'Valentino · 100 ml · Eau de parfum');
  const rows=variants.map(x=>BARCODES[x]).find(Boolean);
  if(rows?.length>1)return byName(code,'Do tego kodu pasuje kilka produktów. Wybierz właściwy.',rows.map(x=>resolve(...x)));
  if(rows)return edit({...resolve(...rows[0]),code,wish:view===2},'Sprawdź wersję zapachu i zdjęcie przed zapisaniem.');
@@ -156,7 +157,7 @@ async function fromCode(code){
  const distinct=found.filter((x,i)=>found.findIndex(y=>key(y)===key(x)&&(!x.concentration||!y.concentration||x.concentration===y.concentration))===i);
  if(distinct.length>1)return choices(distinct,code,'Źródła zwróciły różne nazwy. Wybierz produkt z opakowania.');
  if(found.length)return edit({...webResult(found[0],code),wish:view===2},'Sprawdź dane z sieci przed zapisaniem.');
- byName(code,'Brak dopasowania kodu lub brak połączenia. Wybierz zapach albo wyszukaj go w sieci po nazwie.');
+ byName(code,'Nie znam tego kodu. Wpisz nazwę lub wklej link z Fragrantica.pl. Po zapisaniu rozpoznam kod w tej przeglądarce.');
 }
 function webForm(){
  return '<section class="online"><div class="webTop"><div id="webPreview"></div><div><b>Zdjęcie i dane z sieci</b><div role="status" id="webStatus"></div><button type="button" class="link" id="refreshWeb">Szukaj w sieci</button></div></div><div id="photoChoices"></div><div id="photoError" class="error"></div><div id="references"></div><details><summary>Inne zdjęcie lub własny link</summary><div id="externalLinks"></div><input class="fieldInput" type="text" inputmode="url" aria-label="Adres zdjęcia" id="imageLink" placeholder="https://…"><div class="row"><button id="useLink" type="button" class="link">Użyj zdjęcia</button><button type="button" id="clearPhoto" class="link">Bez zdjęcia z sieci</button></div></details><div id="profileFacts"></div></section>';
@@ -227,10 +228,18 @@ function enableWeb(p,form,read){
    $('#providerResults').innerHTML=labels.join('');
    paint();
   };
+  const byArchive=async()=>{
+   if(meta.info?.frId){found=true;return}
+   const r=await frMatch(q);
+   if(signal.aborted||!r)return;
+   found=true;meta.info=r.info;offer(r.image,true);
+   applyNotes(r.notes,r.family);paint();
+  };
   const byProfile=async()=>{
+   if(meta.info?.frId&&q.notes?.length)return;
    const result=await scent(q,signal);
    if(signal.aborted||!result)return;
-   meta.info=result.info;meta.type=meta.type||result.type;found=true;
+   if(!meta.info?.frId)meta.info=result.info;meta.type=meta.type||result.type;found=true;
    applyNotes(result.notes,result.family);paint();
   };
   const byPhoto=async()=>{
@@ -238,13 +247,15 @@ function enableWeb(p,form,read){
    if(signal.aborted)return;
    items.forEach(item=>offer(item,!q.code&&key(q)===key(item)));
   };
-  await Promise.allSettled([byBarcode(),byProfile(),byPhoto()]);
+  await Promise.allSettled([byBarcode(),byArchive(),byProfile(),byPhoto()]);
   if(signal.aborted)return;
   status.textContent=seen.length&&(!meta.image||seen.length>1)?'Wybierz zdjęcie poniżej.':seen.length?'Sprawdź zdjęcie produktu.':found?'Brak zdjęcia. Możesz dodać link.':'Brak wyników. Uzupełnij dane ręcznie.';
   paint();
  }
  $('#references').insertAdjacentHTML('afterend','<div id="providerResults"></div>');
  offer(meta.image);paint();
+ if(p.info?.frId===78740)offer({url:vImage,source:'val',title:'Valentino Beauty · 100 ml'});
+ if(p.info?.frId&&Number.isInteger(p.info.frId))offer({url:frPicture(p.info.frId),link:p.info.link,source:'fr',title:'Fragrantica.pl'});
  if(p.code){
   const cached=codeVariants(p.code).map(storedProduct).find(Boolean);
   if(cached){
@@ -260,7 +271,7 @@ function enableWeb(p,form,read){
  $('#refreshWeb').onclick=run;
  if(p.name&&p.brand)run();
  else status.textContent='Podaj markę i nazwę.';
- return ()=>({...meta,image:meta.image?{source:meta.image.source,code:meta.image.code,url:meta.image.url,title:meta.image.title}:undefined});
+ return ()=>({...meta,image:meta.image?{source:meta.image.source,code:meta.image.code,url:meta.image.url,link:meta.image.link,title:meta.image.title}:undefined});
 }
 async function moreProducts(input,code){
  const signal=newSession(),term=input.value.trim(),out=$('#matches');
@@ -288,7 +299,12 @@ function detailOnline(p){
   if(imageIndex.has(key(p)))show(imageIndex.get(key(p)));
   else searchPhotos(p,signal).then(rows=>show(rows.find(x=>key(x)===key(p)))).catch(()=>{});
  }
- if(p.info)return;
- scent(p,signal).then(r=>{if(r&&!signal.aborted)node.innerHTML=facts(r.info)+linksFor(p)}).catch(()=>{});
+ if(p.info?.frId)return;
+ frMatch(p).then(r=>{
+  if(!r||signal.aborted)return;
+  node.innerHTML=facts(r.info)+linksFor(p);
+  if(!p.noPhoto&&!imageFor(p)&&!$('.detail .webPhoto'))$('.detail .photo').insertAdjacentHTML('beforeend',imageHTML(r.image));
+ }).catch(()=>{});
+ if(!p.info)scent(p,signal).then(r=>{if(r&&!signal.aborted&&!node.querySelector('.frCredit'))node.innerHTML=facts(r.info)+linksFor(p)}).catch(()=>{});
 }
 indexPhotos();

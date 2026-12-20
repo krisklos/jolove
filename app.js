@@ -53,6 +53,7 @@ function openPanel(title,body){
 }
 const join=xs=>new Intl.ListFormat('pl').format(xs);
 const impressions={
+ Aromatyczne:'Ziołowe akcenty nadają kompozycji wyrazistą świeżość.',Świeże:'Zapach ma lekki i świeży charakter.',
  'Kwiatowo-owocowe':'Soczyste owoce przełamują delikatną słodycz kwiatów.',
  Kwiatowe:'Kwiatowy bukiet nadaje kompozycji miękkość.',Białokwiatowe:'Białe kwiaty nadają zapachowi kremowy, lekko słodki charakter.',
  Drzewne:'W tle wyczujesz suche, ciepłe drewno.',Słodkie:'Otulająca słodycz przywodzi na myśl deser.',
@@ -77,6 +78,7 @@ function describe(p){
  const i=picture(p);
  if(i>=0&&examples[i].notes.join()===p.notes.join()&&examples[i].family===p.family)return stories[i];
  const n=p.notes;
+ if(p.info?.frId===78740&&n.join()==='wanilia,lawenda,wetyweria')return 'Najpierw czuć ciepłą, kremową wanilię. W sercu zapachu lawenda przełamuje jej słodycz chłodnym, ziołowym akcentem. Na skórze zostaje sucha, lekko ziemista wetyweria.';
  if(!n.length)return '';
  const lead=n.length===1?'Główną nutą zapachu jest '+n[0]+'.':'W kompozycji spotykają się '+join(n.slice(0,3))+'.';
  return [lead,n.length>3?'Całość dopełnia'+(n.length>4?'ją':'')+' '+join(n.slice(3,6))+'.':'',impressions[p.family]].filter(Boolean).join(' ');
@@ -104,7 +106,7 @@ function render(){
  if(order.selectedIndex===1)shown.reverse();
  if(order.selectedIndex>1){let field=order.selectedIndex===2?'name':'brand';shown.sort((a,b)=>a[field].localeCompare(b[field],'pl'))}
  $('#sortText').textContent=order.value;
- $('#heading').innerHTML=(query.value?'Wyniki wyszukiwania':['Wszystkie zapachy','Ulubione zapachy','Wymarzone zapachy','Katalog perfum'][view])+' <small>'+shown.length+'</small>';
+ $('#heading').innerHTML=query.value?'Wyniki wyszukiwania':(['Wszystkie zapachy','Ulubione zapachy','Wymarzone zapachy','Katalog perfum'][view])+' <small>'+shown.length+'</small>';
  $('#active').innerHTML=Object.entries(filter).map(([k,v])=>'<button class="chip" data-clear="'+k+'">'+esc(v)+icon('x')+'</button>').join('');
  $('#filters span').textContent=Object.keys(filter).length||'';
  $('#grid').innerHTML=shown.slice(0,limit).map((p,i)=>{
@@ -112,8 +114,9 @@ function render(){
  return '<article><button class="card" data-detail="'+i+'">'+photo(p)+'<span class="brand">'+esc(p.brand)+'</span><strong>'+esc(p.name)+'</strong><small>'+esc(p.family)+(p.ml?' · '+esc(p.ml)+' ml':'')+'</small></button><button class="heart '+(liked?'loved':'')+'" data-like="'+i+'" aria-pressed="'+!!liked+'" aria-label="'+(liked?'Usuń z ulubionych':'Dodaj do ulubionych')+' — '+esc(p.name)+'">'+icon('heart')+'</button></article>'
  }).join('');
  const filtered=query.value||Object.keys(filter).length;
- if(!shown.length)$('#grid').innerHTML='<div class="empty"><h3>'+(filtered?'Brak wyników':['Czas na pierwszy flakon','Tu znajdziesz zapachy oznaczone sercem','Co chcesz wypróbować?'][view])+'</h3><button class="btn" style="margin-top:20px" id="start">'+(filtered?'Wyczyść wyszukiwanie':view===1?'Zobacz kolekcję':'Dodaj perfumy')+'</button></div>';
- $('#onlineSearch').hidden=query.value.trim().length<2;
+ if(!shown.length)$('#grid').innerHTML='<div class="empty"><h3>'+(filtered?'Brak wyników w tej sekcji':['Czas na pierwszy flakon','Tu znajdziesz zapachy oznaczone sercem','Co chcesz wypróbować?'][view])+'</h3><button class="btn" style="margin-top:20px" id="start">'+(filtered?'Wyczyść wyszukiwanie':view===1?'Zobacz kolekcję':'Dodaj perfumy')+'</button></div>';
+ $('#onlineSearch').hidden=query.value.trim().length<2||/^https?:|^[0-9 -]{8,}$/i.test(query.value.trim());
+ searchShelf();
  $('#more').hidden=shown.length<=limit;
  $('#examples').hidden=view!==0||!owned.some(p=>p.sample);
 }
@@ -208,21 +211,23 @@ function edit(p={},notice=''){
  if(!x.name||!x.brand||!x.notes.length){$('.error').textContent='Uzupełnij markę, nazwę i przynajmniej jedną nutę.';return}
  const found=state.items.find(i=>i.sample&&key(i)===key(x));
  x.id=x.id||found?.id||uid();
- if(x.code)state.learned[x.code]={brand:x.brand,name:x.name,family:x.family,notes:x.notes,type:x.type||'',...metadata()};
+ if(x.code)state.learned[x.code]={ml:x.ml,brand:x.brand,name:x.name,family:x.family,notes:x.notes,type:x.type||'',...metadata()};
  state.items=[x,...state.items.filter(i=>i.id!==x.id)];
  close();switchView(x.wish?2:0);save(x.wish?'Zapisano na liście życzeń':'Zapisano w kolekcji');
  };
 }
 function byName(code='',notice='',suggestions=[]){
- openPanel('Wybierz zapach','<p class="muted">'+esc(notice||'Wyszukaj markę lub nazwę perfum.')+'</p>'+
+ openPanel('Wybierz zapach','<p class="muted">'+esc(notice||'Wpisz nazwę lub wklej link do perfum z Fragrantica.pl.')+'</p>'+
  (code?'<p>'+icon('barcode')+' '+esc(code)+'</p>':'')+
- '<input type="search" class="fieldInput" id="find" placeholder="Marka lub nazwa" aria-label="Marka lub nazwa"><div id="matches"></div><button id="searchInternet" class="btn primary wide">Szukaj w sieci</button><button id="manual" class="btn wide">Wpisz ręcznie</button><button id="back" class="btn wide">Wróć do kodu</button>');
+ '<input type="search" class="fieldInput" id="find" placeholder="Marka, nazwa lub link z Fragrantica.pl" aria-label="Marka lub nazwa"><div id="matches"></div><div class="frCredit">'+frInfo+'</div><button id="searchInternet" class="btn wide">Sprawdź też inne źródła</button><button id="manual" class="btn wide">Wpisz ręcznie</button><button id="back" class="btn wide">Wróć do kodu</button>');
  const input=$('#find');
  $('#searchInternet').onclick=()=>moreProducts(input,code);
- input.onkeydown=e=>{if(e.key==='Enter')moreProducts(input,code)};
+ input.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();if(input.value.trim())nameSearch(input,code)}};
+ input.onfocus=()=>{if(input.value.length===0)indexFr().catch(()=>{})};
  input.oninput=()=>{
  abort?.abort();
- let results=input.value.trim()?catalog.filter(p=>matches(p,input.value)).slice(0,40):suggestions.length?suggestions:examples;
+ if(input.value.trim())return nameSearch(input,code);
+ let results=suggestions.length?suggestions:examples;
  $('#matches').innerHTML=results.map((p,i)=>'<button class="result" data-index="'+i+'">'+photo(p)+'<span>'+esc(p.brand)+' · '+esc(p.name)+'<small>'+esc(p.origin||p.type||p.family||'Uzupełnij nuty')+'</small></span></button>').join('')||'<p>Nie znaleziono zapachu. Wpisz go ręcznie.</p>';
  $$('#matches button').forEach((b,i)=>b.onclick=()=>edit({...results[i],code,wish:view===2}));
  };
@@ -243,9 +248,9 @@ async function lookup(raw){
  return fromCode(code);
 }
 function add(scan=false,code=''){
- openPanel('Dodaj perfumy','<form id="barcodeForm"><div id="camera"></div><label class="field">Kod kreskowy EAN lub UPC<input inputmode="numeric" id="ean" placeholder="Wpisz cyfry spod kodu" maxlength="24" required value="'+esc(code)+'"></label><button class="btn primary wide">Znajdź perfumy</button></form><button class="btn wide" id="cameraBtn">'+icon('barcode')+'Skanuj kod aparatem</button><p role="status" id="feedback"></p><p class="muted">Po rozpoznaniu perfum zobaczysz opis na podstawie nut zapachowych. Kod sprawdzamy w Open Beauty Facts, Open Products Facts, ProductGuru i Datakick. Nazwa i marka służą do szukania zdjęć oraz nut w Open Beauty Facts i Scento.</p><button class="link" id="nameInstead">Dodaj bez kodu</button>');
- $('#barcodeForm').onsubmit=e=>{e.preventDefault();lookup($('#ean').value)};
- $('#nameInstead').onclick=()=>byName();
+ openPanel('Dodaj perfumy','<form id="barcodeForm"><div id="camera"></div><label class="field">Kod kreskowy EAN lub UPC<input inputmode="numeric" id="ean" placeholder="Wpisz cyfry spod kodu" maxlength="420" required value="'+esc(code)+'"></label><button class="btn primary wide">Znajdź perfumy</button></form><button class="btn wide" id="cameraBtn">'+icon('barcode')+'Skanuj kod aparatem</button><p role="status" id="feedback"></p><button class="btn wide" id="nameInstead">Szukaj po nazwie · Fragrantica.pl</button><p class="muted">Wpisz nazwę lub wklej link z Fragrantica.pl, aby znaleźć zapach wśród ponad 140 tys. profili. Po wybraniu perfum Jolove ułoży opis z dostępnych nut.</p>');
+ $('#barcodeForm').onsubmit=e=>{e.preventDefault();const term=$('#ean').value.trim();if(/^[0-9 -]+$/.test(term))return lookup(term);byName();$('#find').value=term;$('#find').oninput()};
+ $('#nameInstead').onclick=()=>{byName();$('#find').focus()};
  $('#cameraBtn').onclick=startCamera;
  if(scan)startCamera();else $('#ean').focus();
 }
@@ -299,7 +304,7 @@ $('#profile').onclick=$('#backup').onclick=()=>{
  }catch{if(input.isConnected)$('#fileStatus').textContent='Nie można odczytać kopii. Wybierz plik JSON wyeksportowany z Jolove.'}
  };
 };
-$('#sources').onclick=()=>openPanel('Źródła i prywatność','<p>Kolekcja zostaje w tej przeglądarce. Obraz z aparatu służy wyłącznie do odczytu numeru na urządzeniu. Przy dodawaniu i edycji numer sprawdzamy w Open Beauty Facts, Open Products Facts, ProductGuru oraz Datakick. Przy otwieraniu profilu lub wyszukiwaniu nazwa produktu i marka mogą trafić do Scento lub Open Beauty Facts. Przeglądarka pobiera zdjęcia z serwisów źródłowych. Notatki zostają na urządzeniu.</p><p>Dane i zdjęcia od <a href="https://world.openbeautyfacts.org/">Open Beauty Facts</a> i <a href="https://world.openproductsfacts.org/">Open Products Facts</a>. <a href="beauty.js" download>Indeks produktów</a> (ODbL 1.0). Zdjęcia społecznościowe na licencji <a href="https://creativecommons.org/licenses/by-sa/3.0/">CC BY-SA</a>. Data: <a href="https://myproduct.guru/">ProductGuru</a> (CC BY 4.0), <a href="https://www.gtinsearch.org/">Datakick</a>.</p><p>Profile i nuty na podstawie <a href="https://www.scento.com/perfume-database">Scento</a> (<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>). Tłumaczenie, grupowanie, uzupełnienia i opisy przygotowano dla Jolove.</p><p>Kody z <a href="https://world.openbeautyfacts.org/">Open Beauty Facts</a> przez <a href="https://github.com/parfica/parfica-open-data">parfica</a>. <a href="barcodes.js" download>Uzupełniona baza kodów</a> jest dostępna na licencji <a href="https://opendatacommons.org/licenses/odbl/1-0/">ODbL 1.0</a>.</p><p>Ilustracje startowe wygenerowano za pomocą AI. Dane o nutach i dopasowania kodów mogą różnić się między wersjami zapachu. Sprawdź etykietę flakonu.</p>');
+$('#sources').onclick=()=>openPanel('Źródła i prywatność','<p>'+frInfo+'. Wyszukiwanie i profile korzystają z przetłumaczonego, skróconego indeksu danych, a oceny odzwierciedlają moment wykonania zestawienia. Aktualne recenzje są na polskiej karcie zapachu. Zdjęcia pobieramy z serwerów Fragrantiki lub producenta.</p><p>Kolekcja zostaje w tej przeglądarce. Obraz z aparatu służy wyłącznie do odczytu numeru na urządzeniu. Przy dodawaniu i edycji numer sprawdzamy w Open Beauty Facts, Open Products Facts, ProductGuru oraz Datakick. Przy otwieraniu profilu lub wyszukiwaniu nazwa produktu i marka mogą trafić do Scento lub Open Beauty Facts. Przeglądarka pobiera zdjęcia z serwisów źródłowych. Notatki zostają na urządzeniu.</p><p>Dane i zdjęcia od <a href="https://world.openbeautyfacts.org/">Open Beauty Facts</a> i <a href="https://world.openproductsfacts.org/">Open Products Facts</a>. <a href="beauty.js" download>Indeks produktów</a> (ODbL 1.0). Zdjęcia społecznościowe na licencji <a href="https://creativecommons.org/licenses/by-sa/3.0/">CC BY-SA</a>. Data: <a href="https://myproduct.guru/">ProductGuru</a> (CC BY 4.0), <a href="https://www.gtinsearch.org/">Datakick</a>.</p><p>Profile i nuty na podstawie <a href="https://www.scento.com/perfume-database">Scento</a> (<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>). Tłumaczenie, grupowanie, uzupełnienia i opisy przygotowano dla Jolove.</p><p>Kody z <a href="https://world.openbeautyfacts.org/">Open Beauty Facts</a> przez <a href="https://github.com/parfica/parfica-open-data">parfica</a>. <a href="barcodes.js" download>Uzupełniona baza kodów</a> jest dostępna na licencji <a href="https://opendatacommons.org/licenses/odbl/1-0/">ODbL 1.0</a>.</p><p>Ilustracje startowe wygenerowano za pomocą AI. Dane o nutach i dopasowania kodów mogą różnić się między wersjami zapachu. Sprawdź etykietę flakonu.</p>');
 window.addEventListener('DOMContentLoaded',render);
 if(offline)toast('Pamięć przeglądarki niedostępna. Pobierz kopię przed zamknięciem strony.');
 
