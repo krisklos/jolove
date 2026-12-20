@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>jolove — Moja kolekcja perfum</title>
+<meta name="theme-color" content="#fffaf7">
+<meta name="description" content="Twój osobisty katalog perfum. Skanuj kody, poznawaj nuty zapachowe i twórz listę życzeń.">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+<script src="perfumes.js" defer></script><script src="barcodes.js" defer></script><script src="app.js" defer></script>
+</head>
+<body>
+<header><div class="wrap top">
+<button class="logo" data-view="0" aria-label="jolove — strona główna">jolove<i data-i="stars"></i></button>
+<nav aria-label="Główne">
+<button data-view="0"><i data-i="bottle"></i>Kolekcja</button>
+<button data-view="1"><i data-i="heart"></i>Ulubione</button>
+<button data-view="2"><i data-i="bookmark"></i>Lista życzeń</button>
+<button data-view="3"><i data-i="compass"></i>Odkrywaj</button>
+</nav>
+<div class="account">
+<button id="today" aria-label="Zapach dnia"><i data-i="stars"></i><span>Zapach dnia</span></button>
+<button id="profile" aria-label="Ustawienia kolekcji"><b>J</b><i data-i="down"></i></button>
+</div></div></header>
+<main>
+<section id="hero"><div class="wrap">
+<div class="eyebrow"><span></span>Osobista perfumoteka</div>
+<h1>Moja kolekcja</h1>
+<div id="stats"></div>
+<div class="actions">
+<button class="btn primary" id="add"><i data-i="plus"></i>Dodaj perfumy</button>
+<button class="btn" id="scan"><i data-i="barcode"></i>Skanuj kod</button>
+</div>
+</div></section>
+<section class="wrap shelf">
+<div class="toolbar">
+<h2 id="heading"></h2>
+<div class="tools">
+<label id="searchBox"><i data-i="search"></i><input id="query" type="search" aria-label="Szukaj perfum" placeholder="Szukaj perfum, marek, nut…"></label>
+<button id="filters" class="tool"><i data-i="sliders"></i>Filtry<span></span></button>
+<label class="tool sort"><i data-i="sort"></i><span id="sortText">Najnowsze</span><i data-i="down"></i>
+<select id="order" aria-label="Sortowanie"><option>Najnowsze</option><option>Najstarsze</option><option>Nazwa A–Z</option><option>Marka A–Z</option></select></label>
+</div>
+</div>
+<div id="active"></div>
+<div id="grid"></div>
+<button class="btn" id="more" hidden>Pokaż więcej</button>
+<div id="examples" hidden>W kolekcji są przykładowe flakony. <button class="link">Usuń przykłady</button></div>
+</section>
+</main>
+<footer class="wrap"><span>jolove</span><button id="backup">Moje dane</button><button id="sources">Źródła i prywatność</button></footer>
+<dialog id="modal" aria-labelledby="modalTitle"></dialog>
+<div id="toast" role="status"></div>
+<noscript>Włącz JavaScript, aby korzystać z kolekcji.</noscript>
+</body></html>
