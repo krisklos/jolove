@@ -83,7 +83,7 @@ function describe(p){
 }
 function photo(p){
  const i=picture(p),hue=(p.name.length*59+p.brand.length*33)%360;
- return '<span class="photo" aria-hidden="true">'+(i>=0?'<span class="pic" style="background-position:'+((i%4)*100/3)+'% '+(i<4?0:100)+'%"></span>':'<span class="pic" style="background:linear-gradient(130deg,hsl('+hue+',42%,94%),hsl('+hue+',36%,81%))"></span><span class="mono">'+esc(p.brand.slice(0,1))+esc(p.name.slice(0,1))+'</span>')+'</span>';
+ return '<span class="photo" aria-hidden="true">'+(i>=0?'<span class="pic" style="background-position:'+((i%4)*100/3)+'% '+(i<4?0:100)+'%"></span>':'<span class="pic" style="background:linear-gradient(130deg,hsl('+hue+',42%,94%),hsl('+hue+',36%,81%))"></span><span class="mono">'+esc(p.brand.slice(0,1))+esc(p.name.slice(0,1))+'</span>')+imageHTML(imageFor(p))+'</span>';
 }
 function current(){
  if(view===3)return catalog;
@@ -113,10 +113,16 @@ function render(){
  }).join('');
  const filtered=query.value||Object.keys(filter).length;
  if(!shown.length)$('#grid').innerHTML='<div class="empty"><h3>'+(filtered?'Brak wyników':['Czas na pierwszy flakon','Tu znajdziesz zapachy oznaczone sercem','Co chcesz wypróbować?'][view])+'</h3><button class="btn" style="margin-top:20px" id="start">'+(filtered?'Wyczyść wyszukiwanie':view===1?'Zobacz kolekcję':'Dodaj perfumy')+'</button></div>';
+ $('#onlineSearch').hidden=query.value.trim().length<2;
  $('#more').hidden=shown.length<=limit;
  $('#examples').hidden=view!==0||!owned.some(p=>p.sample);
 }
 $$('[data-view]').forEach(b=>b.onclick=()=>switchView(+b.dataset.view));
+$('#onlineSearch').onclick=()=>{
+ const term=query.value.trim();
+ if(/^([0-9 -]{8,})$/.test(term)){add(false,term);lookup(term);return}
+ byName();$('#find').value=term;moreProducts($('#find'),'');
+};
 query.oninput=order.onchange=()=>{limit=24;render()};
 $('#more').onclick=()=>{limit+=24;render()};
 $('#active').onclick=e=>{const b=e.target.closest('button');if(b){delete filter[b.dataset.clear];render()}};
@@ -162,11 +168,13 @@ function detail(p,daily=false,again=false){
  openPanel(daily?'Zapach dnia':p.sample?'Przykładowy zapach':'O zapachu',
  '<div class="detail">'+photo(p)+'<div><span class="brand">'+esc(p.brand)+'</span><h2>'+esc(p.name)+'</h2><small>'+esc([p.type,p.ml?p.ml+' ml':'',p.family].filter(Boolean).join(' · '))+'</small></div></div>'+
  '<p>'+esc(describe(p))+'</p>'+p.notes.map(n=>'<span class="chip">'+esc(n)+'</span>').join('')+
+ '<div id="onlineDetail"></div>'+
  (p.memo?'<p class="preview">'+esc(p.memo)+'</p>':'')+(p.code?'<p class="muted">Kod produktu · '+esc(p.code)+'</p>':'')+
  '<button class="btn primary wide" id="change">'+(!p.id||p.sample?'Dodaj do kolekcji':p.wish?'Mam już ten zapach':'Edytuj wpis')+'</button>'+
  (again?'<button class="btn wide" id="again">Losuj ponownie</button>':'')+
  (p.id?'<button class="btn wide" id="remove">Usuń wpis</button>':'')+
  (!p.id||p.sample||p.wish?'<button id="wish" class="btn wide">'+(p.wish?'Edytuj wpis':'Dodaj do listy życzeń')+'</button>':''));
+ detailOnline(p);
  $('#change').onclick=()=>edit({...p,wish:false});
  if($('#wish'))$('#wish').onclick=()=>edit({...p,wish:true});
  if(again)$('#again').onclick=day;
@@ -178,6 +186,7 @@ function edit(p={},notice=''){
  '<form id="entry">'+(notice?'<p class="muted">'+esc(notice)+'</p>':'')+
  (p.code?'<p class="muted">'+icon('barcode')+' '+esc(p.code)+' · <button type="button" class="link" id="correct">Zmień zapach</button></p>':'')+
  '<div class="row"><label class="field">Marka<input name="brand" maxlength="100" required value="'+esc(p.brand)+'"></label><label class="field">Nazwa<input name="name" maxlength="160" required value="'+esc(p.name)+'"></label></div>'+
+ webForm()+
  '<label class="field">Nuty zapachowe (oddziel przecinkami)<textarea name="notes" placeholder="np. róża, wanilia, cedr" required maxlength="600">'+esc(p.notes?.join(', '))+'</textarea></label>'+
  '<label class="field">Rodzina zapachowa<select name="family">'+options(values,p.family||'Inne')+'</select></label>'+
  '<div class="preview" id="description" aria-live="polite"></div>'+
@@ -193,12 +202,13 @@ function edit(p={},notice=''){
  }
  form.oninput=()=>$('#description').textContent=describe(read())||'Wpisz nuty, aby utworzyć opis zapachu.';
  form.oninput();
+ const metadata=enableWeb(p,form,read);
  form.onsubmit=e=>{
- e.preventDefault();const x=read();
+ e.preventDefault();const x={...read(),...metadata()};
  if(!x.name||!x.brand||!x.notes.length){$('.error').textContent='Uzupełnij markę, nazwę i przynajmniej jedną nutę.';return}
  const found=state.items.find(i=>i.sample&&key(i)===key(x));
  x.id=x.id||found?.id||uid();
- if(x.code)state.learned[x.code]={brand:x.brand,name:x.name,family:x.family,notes:x.notes,type:x.type||''};
+ if(x.code)state.learned[x.code]={brand:x.brand,name:x.name,family:x.family,notes:x.notes,type:x.type||'',...metadata()};
  state.items=[x,...state.items.filter(i=>i.id!==x.id)];
  close();switchView(x.wish?2:0);save(x.wish?'Zapisano na liście życzeń':'Zapisano w kolekcji');
  };
@@ -206,11 +216,14 @@ function edit(p={},notice=''){
 function byName(code='',notice='',suggestions=[]){
  openPanel('Wybierz zapach','<p class="muted">'+esc(notice||'Wyszukaj markę lub nazwę perfum.')+'</p>'+
  (code?'<p>'+icon('barcode')+' '+esc(code)+'</p>':'')+
- '<input type="search" class="fieldInput" id="find" placeholder="Marka lub nazwa" aria-label="Marka lub nazwa"><div id="matches"></div><button id="manual" class="btn wide">Wpisz ręcznie</button><button id="back" class="btn wide">Wróć do kodu</button>');
+ '<input type="search" class="fieldInput" id="find" placeholder="Marka lub nazwa" aria-label="Marka lub nazwa"><div id="matches"></div><button id="searchInternet" class="btn primary wide">Szukaj w sieci</button><button id="manual" class="btn wide">Wpisz ręcznie</button><button id="back" class="btn wide">Wróć do kodu</button>');
  const input=$('#find');
+ $('#searchInternet').onclick=()=>moreProducts(input,code);
+ input.onkeydown=e=>{if(e.key==='Enter')moreProducts(input,code)};
  input.oninput=()=>{
+ abort?.abort();
  let results=input.value.trim()?catalog.filter(p=>matches(p,input.value)).slice(0,40):suggestions.length?suggestions:examples;
- $('#matches').innerHTML=results.map((p,i)=>'<button class="result" data-index="'+i+'">'+photo(p)+'<span>'+esc(p.brand)+' · '+esc(p.name)+'<small>'+esc(p.type||p.family||'Uzupełnij nuty')+'</small></span></button>').join('')||'<p>Nie znaleziono zapachu. Wpisz go ręcznie.</p>';
+ $('#matches').innerHTML=results.map((p,i)=>'<button class="result" data-index="'+i+'">'+photo(p)+'<span>'+esc(p.brand)+' · '+esc(p.name)+'<small>'+esc(p.origin||p.type||p.family||'Uzupełnij nuty')+'</small></span></button>').join('')||'<p>Nie znaleziono zapachu. Wpisz go ręcznie.</p>';
  $$('#matches button').forEach((b,i)=>b.onclick=()=>edit({...results[i],code,wish:view===2}));
  };
  input.oninput();$('#manual').onclick=()=>edit({code,wish:view===2});$('#back').onclick=()=>add(false,code);
@@ -227,38 +240,10 @@ async function lookup(raw){
  const code=raw.replace(/[\s-]/g,'');
  if(!valid(code)){$('#feedback').textContent='Sprawdź numer. Wpisz poprawny kod EAN lub UPC (8, 12, 13 lub 14 cyfr).';return}
  stop();
- const variants=[code,code.padStart(13,'0'),code.length===14&&code.startsWith('0')?code.slice(1):code];
- const saved=state.items.find(p=>p.code&&variants.includes(p.code))||variants.map(x=>state.learned[x]).find(Boolean);
- if(saved)return edit({...saved,code},saved.id?'Ten kod jest już zapisany. Możesz edytować wpis.':'Zapach zapamiętany w tej przeglądarce.');
- const rows=variants.map(x=>BARCODES[x]).find(Boolean);
- if(rows?.length>1)return byName(code,'Do tego kodu pasuje kilka produktów. Wybierz właściwy.',rows.map(x=>resolve(...x)));
- if(rows)return edit({...resolve(...rows[0]),code,wish:view===2},'Sprawdź nazwę i wersję zapachu przed zapisaniem.');
- $('#feedback').textContent='Sprawdzam kod w Open Beauty Facts…';
- const controller=abort=new AbortController();
- const timeout=setTimeout(()=>controller.abort('timeout'),6500);
- let why='Nie znaleziono kodu. Wybierz zapach, aby powiązać go z numerem.';
- try{
- const res=await fetch('https://world.openbeautyfacts.org/api/v2/product/'+code+'.json?fields=product_name,brands',{signal:controller.signal,referrerPolicy:'no-referrer'});
- if(!res.ok&&res.status!==404)throw Error();
- const product=res.ok?(await res.json()).product:null;
- if(controller.signal.aborted)return;
- if(product?.product_name){
- const brand=(product.brands||'').split(',')[0].trim();
- const name=product.product_name.replace(/\b\d+\s?ml\b/ig,'').trim();
- const r=resolve(brand,name);
- if(r.notes)return edit({...r,code,wish:view===2},'Sprawdź dopasowanie z Open Beauty Facts.');
- const candidates=catalog.filter(p=>norm(p.brand)===norm(brand)&&norm(name).includes(norm(p.name))).sort((a,b)=>b.name.length-a.name.length);
- if(candidates.length)return byName(code,'Sprawdź dopasowanie do produktu „'+name+'”.',candidates);
- return edit({...r,code,wish:view===2},'Znaleziono produkt bez nut. Wpisz je lub wybierz inny zapach z katalogu.');
- }
- }catch{
- if(controller.signal.aborted&&controller.signal.reason!=='timeout')return;
- why='Nie udało się połączyć z bazą. Wybierz zapach z katalogu lub wpisz go ręcznie.';
- }finally{clearTimeout(timeout)}
- byName(code,why);
+ return fromCode(code);
 }
 function add(scan=false,code=''){
- openPanel('Dodaj perfumy','<form id="barcodeForm"><div id="camera"></div><label class="field">Kod kreskowy EAN lub UPC<input inputmode="numeric" id="ean" placeholder="Wpisz cyfry spod kodu" maxlength="24" required value="'+esc(code)+'"></label><button class="btn primary wide">Znajdź perfumy</button></form><button class="btn wide" id="cameraBtn">'+icon('barcode')+'Skanuj kod aparatem</button><p role="status" id="feedback"></p><p class="muted">Po rozpoznaniu perfum zobaczysz opis na podstawie nut zapachowych. Kody spoza katalogu sprawdzamy w Open Beauty Facts.</p><button class="link" id="nameInstead">Dodaj bez kodu</button>');
+ openPanel('Dodaj perfumy','<form id="barcodeForm"><div id="camera"></div><label class="field">Kod kreskowy EAN lub UPC<input inputmode="numeric" id="ean" placeholder="Wpisz cyfry spod kodu" maxlength="24" required value="'+esc(code)+'"></label><button class="btn primary wide">Znajdź perfumy</button></form><button class="btn wide" id="cameraBtn">'+icon('barcode')+'Skanuj kod aparatem</button><p role="status" id="feedback"></p><p class="muted">Po rozpoznaniu perfum zobaczysz opis na podstawie nut zapachowych. Kod sprawdzamy w Open Beauty Facts, Open Products Facts, ProductGuru i Datakick. Nazwa i marka służą do szukania zdjęć oraz nut w Open Beauty Facts i Scento.</p><button class="link" id="nameInstead">Dodaj bez kodu</button>');
  $('#barcodeForm').onsubmit=e=>{e.preventDefault();lookup($('#ean').value)};
  $('#nameInstead').onclick=()=>byName();
  $('#cameraBtn').onclick=startCamera;
@@ -314,7 +299,7 @@ $('#profile').onclick=$('#backup').onclick=()=>{
  }catch{if(input.isConnected)$('#fileStatus').textContent='Nie można odczytać kopii. Wybierz plik JSON wyeksportowany z Jolove.'}
  };
 };
-$('#sources').onclick=()=>openPanel('Źródła i prywatność','<p>Kolekcja zostaje w tej przeglądarce. Obraz z aparatu służy wyłącznie do odczytu numeru na urządzeniu. Tylko przy wyszukiwaniu kodu spoza bazy wysyłamy numer do Open Beauty Facts.</p><p>Profile i nuty na podstawie <a href="https://www.scento.com/perfume-database">Scento</a> (<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>). Tłumaczenie, grupowanie, uzupełnienia i opisy przygotowano dla Jolove.</p><p>Kody z <a href="https://world.openbeautyfacts.org/">Open Beauty Facts</a> przez <a href="https://github.com/parfica/parfica-open-data">parfica</a>. <a href="barcodes.js" download>Uzupełniona baza kodów</a> jest dostępna na licencji <a href="https://opendatacommons.org/licenses/odbl/1-0/">ODbL 1.0</a>.</p><p>Ilustracje wygenerowano za pomocą AI. Dane o nutach i dopasowania kodów mogą różnić się między wersjami zapachu. Sprawdź etykietę flakonu.</p>');
-render();
+$('#sources').onclick=()=>openPanel('Źródła i prywatność','<p>Kolekcja zostaje w tej przeglądarce. Obraz z aparatu służy wyłącznie do odczytu numeru na urządzeniu. Przy dodawaniu i edycji numer sprawdzamy w Open Beauty Facts, Open Products Facts, ProductGuru oraz Datakick. Przy otwieraniu profilu lub wyszukiwaniu nazwa produktu i marka mogą trafić do Scento lub Open Beauty Facts. Przeglądarka pobiera zdjęcia z serwisów źródłowych. Notatki zostają na urządzeniu.</p><p>Dane i zdjęcia od <a href="https://world.openbeautyfacts.org/">Open Beauty Facts</a> i <a href="https://world.openproductsfacts.org/">Open Products Facts</a>. <a href="beauty.js" download>Indeks produktów</a> (ODbL 1.0). Zdjęcia społecznościowe na licencji <a href="https://creativecommons.org/licenses/by-sa/3.0/">CC BY-SA</a>. Data: <a href="https://myproduct.guru/">ProductGuru</a> (CC BY 4.0), <a href="https://www.gtinsearch.org/">Datakick</a>.</p><p>Profile i nuty na podstawie <a href="https://www.scento.com/perfume-database">Scento</a> (<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>). Tłumaczenie, grupowanie, uzupełnienia i opisy przygotowano dla Jolove.</p><p>Kody z <a href="https://world.openbeautyfacts.org/">Open Beauty Facts</a> przez <a href="https://github.com/parfica/parfica-open-data">parfica</a>. <a href="barcodes.js" download>Uzupełniona baza kodów</a> jest dostępna na licencji <a href="https://opendatacommons.org/licenses/odbl/1-0/">ODbL 1.0</a>.</p><p>Ilustracje startowe wygenerowano za pomocą AI. Dane o nutach i dopasowania kodów mogą różnić się między wersjami zapachu. Sprawdź etykietę flakonu.</p>');
+window.addEventListener('DOMContentLoaded',render);
 if(offline)toast('Pamięć przeglądarki niedostępna. Pobierz kopię przed zamknięciem strony.');
 

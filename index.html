@@ -8,7 +8,8 @@
 <meta name="description" content="Twój osobisty katalog perfum. Skanuj kody, poznawaj nuty zapachowe i twórz listę życzeń.">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="style.css">
-<script src="perfumes.js" defer></script><script src="barcodes.js" defer></script><script src="app.js" defer></script>
+<script src="perfumes.js" defer></script><script src="barcodes.js" defer></script><script src="dictionary.js" defer></script><script src="beauty.js" defer></script>
+<script src="app.js" defer></script><script src="online.js" defer></script>
 </head>
 <body>
 <header><div class="wrap top">
@@ -44,6 +45,7 @@
 </div>
 </div>
 <div id="active"></div>
+<button class="chip" hidden id="onlineSearch"><i data-i="search"></i>Szukaj w sieci</button>
 <div id="grid"></div>
 <button class="btn" id="more" hidden>Pokaż więcej</button>
 <div id="examples" hidden>W kolekcji są przykładowe flakony. <button class="link">Usuń przykłady</button></div>
